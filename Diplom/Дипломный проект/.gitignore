@@ -1,7 +1,14 @@
-.env
-__pycache__/
-*.pyc
-.venv/
-venv/
-.pytest_cache/
+# Сборка
+bin/
+obj/
+
+# Пользовательские настройки Visual Studio / VS Code
+.vs/
+.vscode/
+
+# Секреты и локальные настройки
+appsettings.Development.json
+appsettings.Local.json
+
+# Логи
 *.log
