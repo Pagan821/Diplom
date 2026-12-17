@@ -1,6 +1,9 @@
+using System.Text;
 using CinemaAggregator.Data;
 using CinemaAggregator.Services;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -8,51 +11,55 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
+// Сервисы
 builder.Services.AddScoped<SubscriptionService>();
 builder.Services.AddScoped<IPaymentGateway, YooKassaPaymentGateway>();
+builder.Services.AddScoped<AuthService>();
+builder.Services.AddScoped<ITokenService, TokenService>();
+builder.Services.AddScoped<ISmsProvider, MockSmsProvider>();
+builder.Services.AddScoped<IEmailProvider, MockEmailProvider>();
+
+// JWT
+var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]!);
+builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(o =>
+    {
+        o.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateLifetime = true,
+            ValidateIssuerSigningKey = true,
+            ValidIssuer = builder.Configuration["Jwt:Issuer"],
+            ValidAudience = builder.Configuration["Jwt:Audience"],
+            IssuerSigningKey = new SymmetricSecurityKey(key)
+        };
+    });
+builder.Services.AddAuthorization();
 
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Кинотеатр", Version = "v1" });
+    c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Title = "Мульти-кинотеатр — Модуль единой подписки",
-        Version = "v1",
-        Description = "API для управления единой подпиской: тарифы, оформление, оплата (ЮKassa sandbox), отмена и продление."
-    });
-
-    // Подключаем XML-комментарии из кода (они станут описаниями в Swagger)
-    var xmlFile = $"{System.Reflection.Assembly.GetExecutingAssembly().GetName().Name}.xml";
-    var xmlPath = Path.Combine(AppContext.BaseDirectory, xmlFile);
-    if (File.Exists(xmlPath))
-        c.IncludeXmlComments(xmlPath, includeControllerXmlComments: true);
-
-    // Заголовок X-User-Id для удобства
-    c.AddSecurityDefinition("X-User-Id", new OpenApiSecurityScheme
-    {
-        Name = "X-User-Id",
+        Name = "Authorization",
+        Type = SecuritySchemeType.Http,
+        Scheme = "bearer",
+        BearerFormat = "JWT",
         In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey,
-        Description = "Временный идентификатор пользователя (до внедрения JWT). Например: 11111111-1111-1111-1111-111111111111"
+        Description = "Введите JWT access-токен"
     });
     c.AddSecurityRequirement(new OpenApiSecurityRequirement
     {
         {
-            new OpenApiSecurityScheme
-            {
-                Reference = new OpenApiReference
-                {
-                    Type = ReferenceType.SecurityScheme,
-                    Id = "X-User-Id"
-                }
-            },
+            new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" } },
             Array.Empty<string>()
         }
     });
 });
 
-// Включаем генерацию XML-файла (нужно добавить в .csproj: <GenerateDocumentationFile>true</GenerateDocumentationFile>)
 var app = builder.Build();
 
 using (var scope = app.Services.CreateScope())
@@ -62,18 +69,12 @@ using (var scope = app.Services.CreateScope())
 }
 
 app.UseSwagger();
-app.UseSwaggerUI(c =>
-{
-    c.SwaggerEndpoint("/swagger/v1/swagger.json", "Мульти-кинотеатр v1");
-    c.DocumentTitle = "Мульти-кинотеатр — API";
-    c.DefaultModelsExpandDepth(1);
-    c.DisplayRequestDuration();
-});
+app.UseSwaggerUI();
+
+app.UseAuthentication();
+app.UseAuthorization();
 
 app.MapControllers();
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }))
-   .WithTags("Служебные")
-   .WithSummary("Проверка работоспособности сервера")
-   .WithDescription("Возвращает { status: 'ok' }, если сервер запущен и отвечает.");
+app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
 
 app.Run();

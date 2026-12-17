@@ -8,25 +8,31 @@ public class AppDbContext : DbContext
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options) { }
 
     public DbSet<User> Users => Set<User>();
+    public DbSet<UserSession> UserSessions => Set<UserSession>();
+    public DbSet<VerificationCode> VerificationCodes => Set<VerificationCode>();
+    public DbSet<LoginAttempt> LoginAttempts => Set<LoginAttempt>();
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<Payment> Payments => Set<Payment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<User>()
-            .HasIndex(u => u.Email).IsUnique();
-        modelBuilder.Entity<User>()
-            .HasIndex(u => u.Username).IsUnique();
+        modelBuilder.Entity<User>().HasIndex(u => u.Email).IsUnique();
+        modelBuilder.Entity<User>().HasIndex(u => u.Phone).IsUnique();
+        modelBuilder.Entity<User>().HasIndex(u => u.Username).IsUnique();
+
+        modelBuilder.Entity<Payment>().HasIndex(p => p.TransactionId).IsUnique();
 
         modelBuilder.Entity<Payment>()
-            .HasIndex(p => p.TransactionId).IsUnique();
+            .HasOne(p => p.Subscription).WithMany(s => s.Payments)
+            .HasForeignKey(p => p.SubscriptionId).OnDelete(DeleteBehavior.Cascade);
 
-        // Связь UserSubscription -> Payment (один ко многим)
-        modelBuilder.Entity<Payment>()
-            .HasOne(p => p.Subscription)
-            .WithMany(s => s.Payments)
-            .HasForeignKey(p => p.SubscriptionId)
-            .OnDelete(DeleteBehavior.Cascade);
+        modelBuilder.Entity<UserSession>()
+            .HasOne(s => s.User).WithMany(u => u.Sessions)
+            .HasForeignKey(s => s.UserId).OnDelete(DeleteBehavior.Cascade);
+
+        modelBuilder.Entity<VerificationCode>()
+            .HasOne(c => c.User).WithMany(u => u.VerificationCodes)
+            .HasForeignKey(c => c.UserId).OnDelete(DeleteBehavior.Cascade);
     }
 }
