@@ -8,16 +8,34 @@ using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// БД PostgreSQL
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(builder.Configuration.GetConnectionString("DefaultConnection")));
 
-// Сервисы
+// Redis
+// builder.Services.AddStackExchangeRedisCache(options =>
+// {
+//     options.Configuration = builder.Configuration["Redis:ConnectionString"] ?? "localhost:6379";
+//     options.InstanceName = "CinemaAggregator:";
+// });
+
+builder.Services.AddDistributedMemoryCache();
+
+// Сервисы подписки
 builder.Services.AddScoped<SubscriptionService>();
 builder.Services.AddScoped<IPaymentGateway, YooKassaPaymentGateway>();
+
+// Сервисы аутентификации
 builder.Services.AddScoped<AuthService>();
 builder.Services.AddScoped<ITokenService, TokenService>();
 builder.Services.AddScoped<ISmsProvider, MockSmsProvider>();
 builder.Services.AddScoped<IEmailProvider, MockEmailProvider>();
+
+// Каталог
+builder.Services.AddHttpClient("Kinopoisk");
+builder.Services.AddScoped<IContentProvider, KinopoiskAdapter>();
+builder.Services.AddScoped<IContentProvider, WinkAdapter>();
+builder.Services.AddScoped<CatalogService>();
 
 // JWT
 var key = Encoding.UTF8.GetBytes(builder.Configuration["Jwt:SecretKey"]!);
@@ -41,7 +59,7 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(c =>
 {
-    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Кинотеатр", Version = "v1" });
+    c.SwaggerDoc("v1", new OpenApiInfo { Title = "Кинотеатр-Подписок", Version = "v1" });
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
         Name = "Authorization",

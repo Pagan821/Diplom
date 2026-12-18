@@ -14,6 +14,13 @@ public class AppDbContext : DbContext
     public DbSet<SubscriptionPlan> SubscriptionPlans => Set<SubscriptionPlan>();
     public DbSet<UserSubscription> UserSubscriptions => Set<UserSubscription>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Content> Contents => Set<Content>();
+    public DbSet<Genre> Genres => Set<Genre>();
+    public DbSet<ContentGenre> ContentGenres => Set<ContentGenre>();
+    public DbSet<Person> Persons => Set<Person>();
+    public DbSet<ContentPerson> ContentPersons => Set<ContentPerson>();
+    public DbSet<Platform> Platforms => Set<Platform>();
+    public DbSet<ContentAvailability> ContentAvailability => Set<ContentAvailability>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -21,7 +28,11 @@ public class AppDbContext : DbContext
         modelBuilder.Entity<User>().HasIndex(u => u.Phone).IsUnique();
         modelBuilder.Entity<User>().HasIndex(u => u.Username).IsUnique();
 
+
         modelBuilder.Entity<Payment>().HasIndex(p => p.TransactionId).IsUnique();
+
+        modelBuilder.Entity<ContentGenre>().HasKey(cg => new { cg.ContentId, cg.GenreId });
+        modelBuilder.Entity<ContentPerson>().HasKey(cp => new { cp.ContentId, cp.PersonId });
 
         modelBuilder.Entity<Payment>()
             .HasOne(p => p.Subscription).WithMany(s => s.Payments)
